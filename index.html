@@ -1,0 +1,720 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>奇門遁甲時盤查詢</title>
+<meta name="description" content="選日期和時辰，直接看奇門遁甲時盤：九宮盤、格局，以及八個方位的吉凶指數。">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='5' fill='%23b4531f'/%3E%3Cpath d='M12 5v22M20 5v22M5 12h22M5 20h22' stroke='%23fff' stroke-width='2'/%3E%3C/svg%3E">
+<style>
+  /* 吉凶配色：紅＝吉、紫＝次吉、黑白＝平、藍和青＝凶 */
+  :root { color-scheme: dark; --line: #8886; --accent: #b4531f; --tint: #b4531f3d; --r: #ff7f74; --p: #dba6ff; --k: CanvasText; --b: #8fb8ff; --t: #56d3c5; }
+  :root[data-theme=light] { color-scheme: light; --tint: #b4531f1f; --r: #c4201a; --p: #800080; --b: #1f3fd0; --t: #006d6b; }
+  * { box-sizing: border-box; }
+  body { font-family: system-ui, "Microsoft JhengHei", sans-serif; max-width: 1040px; margin: 0 auto; padding: 16px; line-height: 1.6; }
+  h1 { font-size: 1.35rem; margin: 0; }
+  h2 { font-size: 1.05rem; margin: 0 0 6px; }
+  .sub { opacity: .7; font-size: .85rem; margin-bottom: 16px; }
+  .top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+  button, select { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  .btn { padding: 6px 16px; border: 1px solid var(--accent); border-radius: 6px; background: transparent; white-space: nowrap; }
+  .btn:disabled { opacity: .5; cursor: default; }
+  select { padding: 5px 6px; border: 1px solid var(--line); border-radius: 6px; background: Canvas; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  .pick { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+  .pick label { display: inline-flex; align-items: center; gap: 4px; }
+  .step { display: flex; gap: 8px; }
+
+  /* 盤上可以點的字 */
+  .term { border: 0; background: none; padding: 0; margin: 0; text-align: left; font: inherit; -webkit-tap-highlight-color: transparent; }
+
+  /* 干支和天干用楷書，跟說明文字分開 */
+  .gz, .pair, .mid b { font-family: "DFKai-SB", "BiauKai", "Kaiti TC", "STKaiti", "Noto Serif TC", "Noto Serif CJK TC", serif; font-weight: 400; }
+  .gz { font-size: 1.75rem; line-height: 1.3; margin: 20px 0 4px; word-spacing: .15em; }
+  .facts { display: flex; flex-wrap: wrap; gap: 0 20px; margin: 0 0 14px; }
+
+  .cols { display: grid; gap: 20px 28px; }
+  @media (min-width: 860px) { .cols { grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); } }
+
+  .board { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1px; background: var(--line); border: 2px solid var(--line); }
+  .cell { background: Canvas; padding: 8px 10px 10px; min-height: 178px; }
+  .cell.best { background: linear-gradient(var(--tint), var(--tint)), Canvas; }
+  .cell > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; }
+  .head { justify-content: space-between; margin-bottom: 2px; }
+  .dir { font-size: .85rem; white-space: nowrap; }
+  .dir span { opacity: .65; }
+  .pair { font-size: 1.6rem; line-height: 1.25; }
+  .pair small { font-family: system-ui, "Microsoft JhengHei", sans-serif; font-size: .85rem; margin-left: 2px; }
+  .gate { font-size: 1.12rem; font-weight: 700; }
+  .rest { font-size: .92rem; }
+  .extra { margin-top: 4px; padding-top: 4px; border-top: 1px dashed var(--line); }
+  .mid { display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  .mid b { font-size: 1.9rem; line-height: 1.2; }
+
+  .term:hover, .term.on { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
+  .r { color: var(--r); } .p { color: var(--p); } .k { color: var(--k); } .b { color: var(--b); } .t { color: var(--t); }
+  .hint { font-size: .85rem; opacity: .75; margin: 6px 0 0; }
+
+  .notes { margin: 0 0 14px; padding-left: 1.2em; }
+  table { border-collapse: collapse; width: 100%; font-size: .92rem; margin-bottom: 14px; }
+  caption { text-align: left; font-weight: 700; padding: 4px 8px; border: 1px solid var(--line); border-bottom: 0; }
+  caption.good { background: var(--tint); }
+  th, td { border: 1px solid var(--line); padding: 5px 8px; text-align: left; vertical-align: top; }
+  th { font-weight: 600; font-size: .85rem; }
+  th:not(:last-child), td:not(:last-child) { white-space: nowrap; }
+  .score { font-weight: 700; font-variant-numeric: tabular-nums; }
+  .score i { font-style: normal; color: var(--r); }
+
+  #tip { position: absolute; z-index: 9; max-width: min(300px, calc(100vw - 16px)); padding: 8px 12px; font-size: .92rem; line-height: 1.55; border: 1px solid var(--accent); border-radius: 6px; background: Canvas; color: CanvasText; }
+  #tip b { display: block; }
+  #tip small { display: block; margin-top: 4px; opacity: .8; }
+
+  @media (max-width: 560px) {
+    body { padding: 12px; }
+    .pick select { flex: 1; }
+    .step { width: 100%; }
+    .step .btn { flex: 1; }
+    .gz { font-size: 1.45rem; }
+    .cell { padding: 6px 6px 8px; min-height: 150px; }
+    .head { flex-direction: column; align-items: flex-start; }
+    .pair { font-size: 1.4rem; }
+    .gate { font-size: 1rem; }
+    .rest, .dir { font-size: .82rem; }
+    .rest { line-height: 1.85; }
+  }
+</style>
+</head>
+<body>
+
+<div class="top">
+  <div><h1>奇門遁甲時盤查詢</h1>
+  <div class="sub">狐狸屋謹製 ver1.0</div></div>
+  <button type="button" class="btn" id="theme">☀️ 淺色</button>
+</div>
+
+<form class="pick" id="pick">
+  <label><select id="y"></select>年</label>
+  <label><select id="m"></select>月</label>
+  <label><select id="d"></select>日</label>
+  <label><select id="h"></select>時</label>
+  <span class="step"><button type="button" class="btn" id="prev">前一時辰</button><button type="button" class="btn" id="next">下一時辰</button></span>
+</form>
+
+<div class="gz" id="gz"></div>
+<div class="facts" id="facts"></div>
+
+<div class="cols">
+  <section aria-label="九宮盤">
+    <div class="board" id="board"></div>
+    <p class="hint">盤面上南下北、左東右西。點盤上的字，看白話說明。</p>
+  </section>
+  <section>
+    <h2>時盤分析</h2>
+    <div id="analysis"></div>
+  </section>
+</div>
+
+<div id="tip" role="tooltip" hidden></div>
+
+<script>
+/* ═════════ 排盤 ═════════
+   和常見書本不同的地方，清單在 README。 */
+const STEM = '甲乙丙丁戊己庚辛壬癸', BRANCH = '子丑寅卯辰巳午未申酉戌亥';
+const RING = [1, 8, 3, 4, 9, 2, 7, 6];        // 外圈順時針：坎艮震巽離坤兌乾
+const BOARD = [4, 9, 2, 3, 5, 7, 8, 1, 6];    // 畫面由左上到右下，上南下北
+const PLACE = { 1: ['坎', '北方'], 8: ['艮', '東北'], 3: ['震', '東方'], 4: ['巽', '東南'], 9: ['離', '南方'], 2: ['坤', '西南'], 7: ['兌', '西方'], 6: ['乾', '西北'] };
+const HOME_GATE = { 1: '休', 8: '生', 3: '傷', 4: '杜', 9: '景', 2: '死', 7: '驚', 6: '開' };
+const HOME_STAR = { 1: '蓬', 8: '任', 3: '沖', 4: '輔', 9: '英', 2: '芮', 7: '柱', 6: '心' };
+const GODS = [['直符', '吉'], ['騰蛇', '凶'], ['太陰', '吉'], ['六合', '吉'], ['勾陳', '凶'], ['朱雀', '凶'], ['九地', '吉'], ['九天', '吉']];
+const GOOD_GATES = '休生開景';
+
+const mod = (a, n) => ((a % n) + n) % n;
+const DAY = 86400000;
+const dayNo = (y, m, d) => Date.UTC(y, m - 1, d) / DAY;
+const isoDay = n => new Date(n * DAY).toISOString().slice(0, 10);
+
+// ── 節氣：由太陽黃經推算（東八區）。0 冬至、1 小寒 … 23 大雪 ──
+function sunLongitude(n, hour) {
+  const jd = n + 2440587.5 + (hour - 8) / 24, T = (jd - 2451545) / 36525, r = Math.PI / 180;
+  const L = 280.46646 + 36000.76983 * T + 0.0003032 * T * T;
+  const M = (357.52911 + 35999.05029 * T - 0.0001537 * T * T) * r;
+  const C = (1.914602 - 0.004817 * T - 0.000014 * T * T) * Math.sin(M) + (0.019993 - 0.000101 * T) * Math.sin(2 * M) + 0.000289 * Math.sin(3 * M);
+  const a = (153.23 + 22518.7541 * T) * r, b = (216.57 + 45037.5082 * T) * r, c = (312.69 + 32964.3577 * T) * r;
+  const d = (350.74 + 445267.1142 * T - 0.00144 * T * T) * r, e = (231.19 + 20.20 * T) * r;
+  const P = 0.00134 * Math.cos(a) + 0.00154 * Math.cos(b) + 0.002 * Math.cos(c) + 0.00179 * Math.sin(d) + 0.00178 * Math.sin(e);
+  return mod(L + C + P - 0.00569 - 0.00478 * Math.sin((125.04 - 1934.136 * T) * r), 360);
+}
+const termAt = (n, hour) => Math.floor(mod(sunLongitude(n, hour) - 270, 360) / 15);
+
+// ── 定局：置閏法。每 15 天一個節氣、每 5 天換一局 ──
+const JU = '174 285 396 852 963 174 396 417 528 417 528 639 936 825 714 258 147 936 714 693 582 693 582 471'.split(' ');
+let blocks = null;
+function buildBlocks() {
+  const terms = [];
+  const from = dayNo(1899, 1, 1), to = dayNo(2102, 1, 1);
+  for (let n = from, prev = termAt(from, 23.999); n < to; n++) {
+    const t = termAt(n, 23.999);
+    if (t !== prev) { terms.push([n, t]); prev = t; }
+  }
+  let day = dayNo(1899, 3, 1);
+  while (sexagenary(day) % 15) day++;                     // 甲子、己卯、甲午、己酉日起一個節氣
+  let term = terms.reduce((best, v) => Math.abs(v[0] - day) < Math.abs(best[0] - day) ? v : best)[1];
+  let repeated = false;
+  blocks = [];
+  for (let i = 0; day < dayNo(2101, 1, 1);) {
+    blocks.push([day, term]);
+    const nextDay = day + 15, nextTerm = (term + 1) % 24;
+    while (i < terms.length && terms[i][0] < nextDay - 100) i++;
+    let real = null;
+    for (let j = i; j < terms.length && terms[j][0] < nextDay + 100; j++) {
+      if (terms[j][1] === nextTerm && (real === null || Math.abs(terms[j][0] - nextDay) < Math.abs(real - nextDay))) real = terms[j][0];
+    }
+    // 芒種、大雪後面如果超前節氣太多，就重複一次（置閏）
+    if ((term === 11 || term === 23) && !repeated && real !== null && real - nextDay > 7) repeated = true;
+    else { term = nextTerm; repeated = false; }
+    day = nextDay;
+  }
+}
+function juOf(n) {
+  if (!blocks) buildBlocks();
+  const [start, term] = blocks[lastIndex(blocks.length, i => blocks[i][0] <= n)];
+  return { yang: term < 12, ju: +JU[term][Math.floor((n - start) / 5)] };
+}
+const sexagenary = n => mod(n + 2440588 + 49, 60);        // 日干支，0 = 甲子
+function lastIndex(length, ok) {                          // 二分搜尋：最後一個符合的位置
+  let lo = 0, hi = length - 1;
+  while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (ok(mid)) lo = mid; else hi = mid - 1; }
+  return lo;
+}
+
+// ── 農曆：由朔日和中氣推算（東八區），再套用兩張修正表 ──
+function newMoonDay(k) {
+  const T = k / 1236.85, r = Math.PI / 180, s = Math.sin;
+  let J = 2451550.09766 + 29.530588861 * k + 0.00015437 * T * T - 0.00000015 * T * T * T + 0.00000000073 * T * T * T * T;
+  const E = 1 - 0.002516 * T - 0.0000074 * T * T;
+  const M = (2.5534 + 29.1053567 * k - 0.0000014 * T * T) * r;
+  const N = (201.5643 + 385.81693528 * k + 0.0107582 * T * T + 0.00001238 * T * T * T) * r;
+  const F = (160.7108 + 390.67050284 * k - 0.0016118 * T * T - 0.00000227 * T * T * T) * r;
+  const O = (124.7746 - 1.56375588 * k + 0.0020672 * T * T) * r;
+  J += -0.4072 * s(N) + 0.17241 * E * s(M) + 0.01608 * s(2 * N) + 0.01039 * s(2 * F) + 0.00739 * E * s(N - M) - 0.00514 * E * s(N + M)
+    + 0.00208 * E * E * s(2 * M) - 0.00111 * s(N - 2 * F) - 0.00057 * s(N + 2 * F) + 0.00056 * E * s(2 * N + M) - 0.00042 * s(3 * N)
+    + 0.00042 * E * s(M + 2 * F) + 0.00038 * E * s(M - 2 * F) - 0.00024 * E * s(2 * N - M) - 0.00017 * s(O) - 0.00007 * s(N + 2 * M)
+    + 0.00004 * s(2 * N - 2 * F) + 0.00004 * s(3 * M) + 0.00003 * s(N + M - 2 * F) + 0.00003 * s(2 * N + 2 * F) - 0.00003 * s(N + M + 2 * F)
+    + 0.00003 * s(N - M + 2 * F) - 0.00002 * s(N - M - 2 * F) - 0.00002 * s(3 * N + M) + 0.00002 * s(4 * N);
+  [[299.77, 0.107408, 325], [251.88, 0.016321, 165], [251.83, 26.651886, 164], [349.42, 36.412478, 126], [84.66, 18.206239, 110],
+   [141.74, 53.303771, 62], [207.14, 2.453732, 60], [154.84, 7.30686, 56], [34.52, 27.261239, 47], [207.19, 0.121824, 42],
+   [291.34, 1.844379, 40], [161.72, 24.198154, 37], [239.56, 25.513099, 35], [331.55, 3.592518, 23]]
+    .forEach(([a, b, c]) => { J += c * 1e-6 * s((a + b * k - (c === 325 ? 0.009173 * T * T : 0)) * r); });
+  const y = 2000 + k / 12.3685, t = y - 2000;             // 地球自轉變慢的修正（秒）
+  const dT = y < 1920 ? -2.79 + 1.494119 * (y - 1900) - 0.0598939 * (y - 1900) ** 2
+    : y < 1941 ? 21.2 + 0.84493 * (y - 1920) - 0.0761 * (y - 1920) ** 2
+    : y < 1961 ? 29.07 + 0.407 * (y - 1950)
+    : y < 1986 ? 45.45 + 1.067 * (y - 1975)
+    : y < 2005 ? 63.86 + 0.3345 * t - 0.060374 * t * t
+    : y < 2050 ? 62.92 + 0.32217 * t + 0.005589 * t * t
+    : -20 + 32 * ((y - 1820) / 100) ** 2 - 0.5628 * (2150 - y);
+  return Math.floor(J - dT / 86400 + 8 / 24 - 2440587.5);
+}
+// 這 12 個月的初一，所用曆表和推算差一天
+const MONTH_FIX = { '1914-11-18': -1, '1916-02-04': -1, '1920-11-11': -1, '1933-07-23': -1, '1954-11-25': 1, '1956-12-02': 1,
+  '1996-07-16': -1, '1996-09-13': -1, '2057-09-28': 1, '2060-04-30': 1, '2089-09-04': 1, '2097-08-07': 1 };
+// 2033 年所用曆表是閏七月（官方曆書為閏十一月）：[是否閏月, 月份]
+const YEAR_2033 = { '2033-08-25': [true, 7], '2033-09-23': [false, 8], '2033-10-23': [false, 9], '2033-11-22': [false, 10], '2033-12-22': [false, 11] };
+
+const monthStarts = [];
+for (let k = -1260; k <= 1260; k++) { const n = newMoonDay(k); monthStarts.push(n + (MONTH_FIX[isoDay(n)] || 0)); }
+const monthOf = n => lastIndex(monthStarts.length, i => monthStarts[i] <= n);
+function winterSolstice(y) { let n = dayNo(y, 12, 15); while (termAt(n, 23.999) !== 0) n++; return n; }
+function hasMidTerm(i) {                                  // 這個農曆月裡有沒有中氣
+  const b = termAt(monthStarts[i + 1] - 1, 23.999);
+  for (let t = termAt(monthStarts[i] - 1, 23.999); t !== b;) { t = (t + 1) % 24; if (t % 2 === 0) return true; }
+  return false;
+}
+const lunarYears = {};
+function monthsFrom(y) {                                  // 前一年冬至所在月，到當年冬至前一個月
+  if (lunarYears[y]) return lunarYears[y];
+  const a = monthOf(winterSolstice(y - 1)), b = monthOf(winterSolstice(y)), list = [];
+  let m = 11, leapFound = b - a !== 13;
+  for (let i = a; i < b; i++) {
+    let leap = false;
+    if (i > a) { if (!leapFound && !hasMidTerm(i)) leap = leapFound = true; else m = m % 12 + 1; }
+    list.push({ start: monthStarts[i], end: monthStarts[i + 1], month: m, leap, year: m >= 11 && i < a + 3 ? y - 1 : y });
+  }
+  return lunarYears[y] = list;
+}
+function lunarOf(n) {
+  const y = new Date(n * DAY).getUTCFullYear();
+  const x = [...monthsFrom(y), ...monthsFrom(y + 1)].find(v => n >= v.start && n < v.end);
+  const [leap, month] = YEAR_2033[isoDay(x.start)] || [x.leap, x.month];
+  return { year: x.year, month, day: n - x.start + 1, leap };
+}
+
+// ── 吉凶標示。r 紅（吉）p 紫（次吉）k 平 b 藍（凶）t 青（凶）──
+// 八門：每門八格，依外圈順序
+const GATE_COLOR = { 休: 'ttrrttrr', 生: 'rtttrtrr', 傷: 'ttbtttbt', 杜: 'tttbtttb', 景: 'brrrtrrr', 死: 'tbtttbtt', 驚: 'ttbtttbt', 開: 'rrrttrrt' };
+const GATE_SCORE = { 休: [32,24,42,42,32,24,42,42], 生: [42,32,24,24,42,32,42,42], 開: [42,42,42,32,24,42,42,32], 景: [26,42,42,42,32,42,42,42],
+  傷: [24,24,26,24,24,24,26,24], 杜: [24,24,24,26,24,24,24,26], 死: [24,26,24,24,24,26,24,24], 驚: [24,24,26,24,24,24,26,24] };
+// 九星：依當月五行分旺相休囚死；落在本位或對面一律算凶。五行 木0 火1 土2 金3 水4
+const STAR_ELEMENT = { 蓬: 4, 任: 2, 沖: 0, 輔: 0, 英: 1, 芮: 2, 柱: 3, 心: 3 };
+const STAR_HOME = { 蓬: 1, 任: 8, 沖: 3, 輔: 4, 英: 9, 芮: 2, 柱: 7, 心: 6 };
+const MONTH_ELEMENT = [4, 2, 0, 0, 2, 1, 1, 2, 3, 3, 2, 4];
+const STAR_SCORE = { 休凶: 0, 囚凶: 2, 旺凶: 2, 死凶: 2, 相凶: 2, 死平: 4, 相吉: 6, 旺吉: 8 };
+function starLook(star, p, monthB) {
+  const e = STAR_ELEMENT[star], m = MONTH_ELEMENT[monthB], makes = a => (a + 1) % 5, beats = a => (a + 2) % 5;
+  const state = e === m ? '旺' : makes(m) === e ? '相' : makes(e) === m ? '休' : beats(e) === m ? '囚' : '死';
+  const stuck = p === STAR_HOME[star] || p === 10 - STAR_HOME[star];
+  const luck = stuck ? '凶' : state === '旺' || state === '相' ? '吉' : state === '死' ? '平' : '凶';
+  const color = luck === '凶' ? (state === '休' ? 'b' : 't') : luck === '平' ? 'k' : state === '旺' ? 'r' : 'p';
+  return { state, luck, color };
+}
+// 天盤（列）加地盤（行）的底色，順序甲乙丙丁戊己庚辛壬癸；- 是不標吉凶
+const PAIR_COLOR = ['rrrrbrbbbr', 'rbbrrrbbrr', 'rrbrrrbrrb', 'rrbrrbrbrb', 'brrr-bbbrb', 'brbbrbbbbb', 'bbbrbbbbbb', 'bbrbbbbbbb', 'bbbrrbbrbb', 'rbbbrbbbbb'];
+const PAIR_SCORE = { r: 16, b: 4, t: 7, '-': 1 };
+
+// ── 格局：名稱、吉凶、條件（up 天盤、down 地盤、gate 門、p 宮）──
+const GATE_BEATS = new Set(['休9', '傷2', '傷8', '景6', '景7', '杜2', '杜8', '死1', '生1', '開3', '開4', '驚3', '驚4']);
+const PLACE_BEATS = new Set(['休2', '休8', '傷6', '景1', '杜6', '死3', '死4', '生3', '生4', '開9', '驚9']);
+const PUNISH = new Set(['戊3', '己2', '庚8', '辛9', '壬4', '癸4']);
+const TOMB = new Set(['乙2', '丙6', '丁3']);
+const OPPOSE = new Set(['壬己', '己壬', '庚癸', '戊辛', '癸庚', '辛戊']);
+const MAID = { 己: '驚', 庚: '生', 辛: '休', 壬: '開' };
+const PATTERNS = [
+  ['騰蛇躍蹺', '凶', c => c.pair === '癸丁'],
+  ['青龍回首', '吉', c => c.pair === '甲丙' && (c.hour === '丙寅' || c.hour === '丙子')],
+  ['飛鳥跌穴', '吉', c => c.pair === '丙甲' && (c.hour === '丙寅' || c.hour === '丙子')],
+  ['日奇得使', '吉', c => c.pair === '乙己'],
+  ['小格', '凶', c => c.pair === '庚壬'],
+  ['刑格', '凶', c => c.pair === '庚己'],
+  ['白虎猖狂', '凶', c => c.pair === '辛乙'],
+  ['大格', '凶', c => c.pair === '庚癸'],
+  ['年格', '凶', c => c.up === '庚' && c.down === c.yearS],
+  ['月奇得使', '吉', c => c.pair === '丙戊'],
+  ['青龍逃走', '凶', c => c.pair === '乙辛'],
+  ['玉女守門', '吉', c => c.up === '丁' && c.gate === MAID[c.lead]],
+  ['朱雀入江', '凶', c => c.pair === '丁癸'],
+  ['熒惑入白', '凶', c => c.pair === '丙庚'],
+  ['太白入熒', '凶', c => c.pair === '癸丙'],
+  ['月格', '凶', c => c.up === '庚' && c.down === c.monthS],
+  ['日格', '凶', c => c.up === '庚' && c.down === c.dayS],
+  ['飛幹格', '凶', c => c.down === '庚' && c.up === c.dayS],
+  ['飛宮格', '凶', c => c.pair === '乙庚'],
+  ['星奇得使', '吉', c => c.pair === '丁壬'],
+  ['龍遁', '吉', c => c.up === '乙' && c.gate === '休' && c.p === 1],
+  ['地遁', '吉', c => c.pair === '乙己' && c.gate === '開'],
+  ['時格', '凶', c => c.up === '庚' && c.down === c.hour[0]],
+  ['伏宮格', '凶', c => c.pair === '庚乙'],
+  ['人遁', '吉', c => c.up === '丁' && c.gate === '休' && c.god === '太陰'],
+  ['三奇入墓', '凶', c => TOMB.has(c.up + c.p)],
+  ['雲遁', '吉', c => c.up === '乙' && c.gate === '開' && c.p === 2],
+  ['門迫', '凶', c => GATE_BEATS.has(c.gate + c.p)],
+  ['宮迫', '凶', c => PLACE_BEATS.has(c.gate + c.p)],
+  ['六儀反吟', '凶', c => OPPOSE.has(c.pair)],
+  ['虎遁', '吉', c => c.up === '乙' && c.gate === '休' && c.p === 8],
+  ['六儀擊刑', '凶', c => PUNISH.has(c.up + c.p)],
+];
+const LONELY = { 0: ['西北'], 10: ['西南西', '西方'], 8: ['南方', '西南南'], 6: ['東南'], 4: ['東北東', '東方'], 2: ['北方', '東北北'] };
+
+// ── 排一張盤。h 是時辰 0 子 … 11 亥 ──
+function chart(y, m, d, h) {
+  const n = dayNo(y, m, d), { yang, ju } = juOf(n);
+
+  // 四柱：年、月依農曆換
+  const lunar = lunarOf(n), year = mod(lunar.year - 4, 60), day = sexagenary(n);
+  const monthB = (lunar.month + 1) % 12, monthS = mod(year % 5 * 2 + 2 + mod(monthB - 2, 12), 10);
+  const dayS = day % 10, dayB = day % 12, hourS = (dayS % 5 * 2 + h) % 10;
+  const hour = STEM[hourS] + BRANCH[h];
+
+  // 旬首：這十個時辰的「甲」藏在哪個天干底下
+  const head = mod(h - hourS, 12), lead = { 0: '戊', 10: '己', 8: '庚', 6: '辛', 4: '壬', 2: '癸' }[head];
+
+  // 地盤：從第幾局的宮起，陽遁順排、陰遁逆排
+  const earth = {}, at = {};
+  [...'戊己庚辛壬癸丁丙乙'].forEach((s, i) => { const p = mod(ju - 1 + (yang ? i : -i), 9) + 1; earth[p] = s; at[s] = p; });
+
+  // 天盤、九星、八神跟著值符轉到時干；八門跟著值使轉。中宮借用坤宮
+  const outer = p => RING.indexOf(p === 5 ? 2 : p), home = at[lead];
+  const target = outer(at[hourS ? STEM[hourS] : lead]), turn = mod(target - outer(home), 8);
+  const gateTurn = mod(outer(mod(home - 1 + (yang ? hourS : -hourS), 9) + 1) - outer(home), 8);
+  // 甲時而且旬首在中宮：九星、八神改從巽宮起
+  const odd = hourS === 0 && home === 5, starTurn = odd ? mod(outer(4) - outer(2), 8) : turn, godFrom = odd ? outer(4) : target;
+  const sky = {}, star = {}, gate = {}, god = {};
+  RING.forEach((p, i) => {
+    sky[RING[(i + turn) % 8]] = earth[p];
+    star[RING[(i + starTurn) % 8]] = HOME_STAR[p];
+    gate[RING[(i + gateTurn) % 8]] = HOME_GATE[p];
+    god[RING[mod(godFrom + (yang ? i : -i), 8)]] = GODS[i];
+  });
+
+  // 紫白飛星：入中的星依日支和時辰決定
+  const middle = mod((yang ? [1, 4, 7] : [9, 6, 3])[dayB % 3] - 1 + (yang ? h : -h), 9) + 1;
+  const flyAt = p => mod(middle - 1 + p - 5, 9) + 1, five = BOARD.find(p => flyAt(p) === 5);
+
+  // 整張盤的格局
+  const whole = [];
+  if (mod(hourS - dayS, 10) === 6) whole.push('五不遇時');
+  if (['乙未', '丙戌', '丁丑'].includes(hour)) whole.push('三奇入墓');
+  if (gateTurn === 0) whole.push('八門伏吟');
+  if (gateTurn === 4) whole.push('八門反吟');
+  if (starTurn === 0) whole.push('九星伏吟');
+  if (starTurn === 4) whole.push('九星反吟');
+  const still = turn === 0 && !(hourS === 0 && home === 4);
+  if (still) whole.push('天地盤伏吟');
+  const gateStuck = gateTurn === 0 || gateTurn === 4;
+
+  const cells = BOARD.filter(p => p !== 5).map(p => {
+    const hide = s => s === lead ? '甲' : s;
+    const up = hourS ? hide(sky[p]) : sky[p], down = hide(earth[p]), pair = up + down;
+    const g = gate[p], [godName, godLuck] = god[p], look = starLook(star[p], p, monthB);
+    const patterns = PATTERNS.filter(([, , ok]) => ok({ up, down, pair, gate: g, god: godName, p, lead, hour, yearS: STEM[year % 10], monthS: STEM[monthS], dayS: STEM[dayS] }))
+      .map(([name, luck]) => ({ name, luck }));
+
+    // 干對的吉凶：有格局時跟著最後一個格局走（宮迫、時格不算）
+    const ruler = patterns.filter(x => x.name !== '宮迫' && x.name !== '時格').pop();
+    let color = ruler ? (ruler.luck === '吉' ? 'r' : 'b') : PAIR_COLOR[STEM.indexOf(up)][STEM.indexOf(down)];
+    const dulled = still && color === 'r';
+    if (dulled) color = 't';
+    // 同一格滿六個格局時，第六個固定顯示青龍回首
+    if (patterns.length >= 6) patterns[5] = { name: '青龍回首', luck: '吉' };
+
+    const gc = GATE_COLOR[g][RING.indexOf(p)], fly = flyAt(p), arrow = five !== 5 && p === 10 - five;
+    const score = GATE_SCORE[g][RING.indexOf(p)] + (godLuck === '吉' ? 8 : 0) + STAR_SCORE[look.state + look.luck] + PAIR_SCORE[color]
+      + (fly === 5 || arrow ? -6 : 0) + (gateStuck ? -8 : 0);
+    return {
+      p, trigram: PLACE[p][0], dir: PLACE[p][1],
+      pair, pairLuck: color === 'r' ? '吉' : color === '-' ? '' : '凶', pairColor: color === '-' ? 'k' : color, ruler: ruler && ruler.name, dulled,
+      gate: g, gateLuck: gc === 'r' ? '吉' : '凶', gateColor: gc,
+      star: star[p], starState: look.state, starLuck: look.luck, starColor: look.color,
+      god: godName, godLuck, godColor: godLuck === '吉' ? 'r' : 'b',
+      fly, arrow, flyColor: fly === 5 || arrow ? 'b' : 'k',
+      patterns, score, best: GOOD_GATES.includes(g) && score > 60,
+    };
+  });
+  return {
+    pillars: [STEM[year % 10] + BRANCH[year % 12] + '年', STEM[monthS] + BRANCH[monthB] + '月', STEM[dayS] + BRANCH[dayB] + '日', hour + '時'],
+    lunar, yang, ju, lonely: LONELY[head], whole, cells, middle: { stem: earth[5], fly: middle },
+  };
+}
+/* ═════════ 排盤結束 ═════════ */
+
+
+/* ═════════ 說明文字（要改字就改這裡）═════════ */
+const GATE_TEXT = {
+  休: '適合休息調養、拜訪長輩或主管、談和、談婚事。硬碰硬的事不適合。',
+  生: '適合做生意、投資、看房子、搬家、看病。不適合辦喪事。',
+  傷: '適合討債、比賽、追查。其他事容易受傷或起衝突。',
+  杜: '適合躲避、保密、防守、專心鑽研。求人辦事多半卡住。',
+  景: '適合考試、面試、發表、宣傳、宴客。留意口舌和一時熱鬧。',
+  死: '適合弔唁、安葬、收尾結案。其他事不建議。',
+  驚: '適合打官司、辯論、示警。平常的事容易受驚或生變。',
+  開: '適合開業、上任、談合作、出遠門。不適合要保密的事。',
+};
+const STAR_TEXT = {
+  蓬: '屬水。膽子大、敢冒險，暗中有得有失。適合防守、處理爭執，不適合搬遷和嫁娶。',
+  任: '屬土。穩重踏實，適合求財、安家、結婚、長期經營。',
+  沖: '屬木。衝勁足、速度快，適合出擊、比賽、還人情。要慢慢磨的事不適合。',
+  輔: '屬木。文教和貴人之星，適合讀書考試、請教前輩、出門見人。',
+  英: '屬火。明亮但急躁，適合提案、發表、宴會，不適合求財和搬遷。',
+  芮: '屬土。又稱病星，步調慢，適合拜師、學習、交朋友，不適合遠行和嫁娶。',
+  柱: '屬金。口舌、破壞，適合低調固守，不適合遠行和開店。',
+  心: '屬金。領導和醫藥之星，適合看病、做生意、見主管、做計畫。',
+};
+const STATE_TEXT = { 旺: '力量最強', 相: '力量次強', 休: '力量普通', 囚: '力量偏弱', 死: '力量最弱' };
+const GOD_TEXT = {
+  直符: '八神之首，代表貴人和領導。急事可以走這個方位。',
+  騰蛇: '虛驚、怪事、糾纏。心神不定，也容易被騙。',
+  太陰: '暗中的助力，適合私下籌畫、躲避、保密。',
+  六合: '合作、媒介、婚姻，適合談合作、說媒、交易。',
+  勾陳: '又稱白虎，兇猛好鬥。提防受傷、意外和衝突。',
+  朱雀: '又稱玄武，口舌、失竊、謊話。提防小人，也別掉東西。',
+  九地: '沉穩、能藏，適合防守、囤積、慢慢經營。',
+  九天: '高遠、主動，適合公開行動、宣傳、出遠門。',
+};
+const FLY_NAME = ['一白', '二黑', '三碧', '四綠', '五黃', '六白', '七赤', '八白', '九紫'];
+const FLY_TEXT = ['水星。人緣、桃花、文書。', '土星。又稱病符，留意健康。', '木星。是非、爭執。', '木星。又稱文昌，讀書考試。', '土星。災煞最重的一顆，宜靜不宜動。',
+  '金星。權力、貴人。', '金星。破財、口舌、失竊。', '土星。財運、置產。', '火星。喜慶、名聲。'];
+const WHOLE_TEXT = {
+  五不遇時: '時辰的天干剋當天的天干，做什麼都不順手，有吉門也別勉強。',
+  三奇入墓: '乙、丙、丁剛好走進墓庫，好運被收起來，使不上力。',
+  八門伏吟: '八個門都停在原位，事情停滯，適合守、不適合動。',
+  八門反吟: '八個門全跑到對面，事情反覆，來得快去得也快。',
+  九星伏吟: '九顆星都停在原位，進展很慢，適合等待和收尾。',
+  九星反吟: '九顆星全跑到對面，變化大，容易翻盤。',
+  天地盤伏吟: '上下兩層天干完全重疊，動了也像沒動，靜觀比較好。',
+};
+const PATTERN_TEXT = {
+  騰蛇躍蹺: '天盤癸加地盤丁。文件、契約容易出錯，也要小心火燭和口舌。',
+  青龍回首: '天盤甲加地盤丙。有人回頭拉你一把，求財、見貴人、辦大事都順。',
+  飛鳥跌穴: '天盤丙加地盤甲。鳥回到巢裡，不費力就有收穫，是大吉格。',
+  日奇得使: '天盤乙加地盤己。日奇落到能發揮的位置，有人願意幫忙。',
+  月奇得使: '天盤丙加地盤戊。月奇落到能發揮的位置，求財、辦大事有利。',
+  星奇得使: '天盤丁加地盤壬。星奇落到能發揮的位置，文書、見貴人有利。',
+  小格: '天盤庚加地盤壬。路上耽誤、消息不通、東西容易遺失。',
+  刑格: '天盤庚加地盤己。容易惹上官司或受罰，行車要小心。',
+  大格: '天盤庚加地盤癸。阻力很大，找人找不到、辦事辦不成。',
+  白虎猖狂: '天盤辛加地盤乙。關係破裂、破財、出遠門不順。',
+  青龍逃走: '天盤乙加地盤辛。人或錢容易跑掉，提防背叛。',
+  朱雀入江: '天盤丁加地盤癸。文件和消息石沉大海，口舌也多。',
+  熒惑入白: '天盤丙加地盤庚。提防失竊、破財，工作受挫。',
+  太白入熒: '本站標在天盤癸加地盤丙，多數書寫的是庚加丙。提防失竊、破財。',
+  飛宮格: '本站標在天盤乙加地盤庚，多數書寫的是甲加庚。主動的一方不利，換個地方比較好。',
+  伏宮格: '本站標在天盤庚加地盤乙，多數書寫的是庚加甲。雙方都討不到便宜，重要的事先別談。',
+  年格: '天盤庚壓住當年的年干。阻力來自長輩或大環境。',
+  月格: '天盤庚壓住當月的月干。阻力來自同輩或同事。',
+  日格: '天盤庚壓住當天的日干。阻力衝著自己來，主動行動不利。',
+  時格: '天盤庚壓住時辰的天干。眼前的事受阻，也留意晚輩或下屬。',
+  飛幹格: '當天的日干落在地盤庚上。像自己送上門碰釘子，主動被動都不利。',
+  玉女守門: '玉女指的是丁。適合宴會、約會、談私事。本站的判定方式和多數書不同。',
+  龍遁: '天盤乙配休門，落在北方。適合談和、低調行動，以及和水有關的事。',
+  地遁: '天盤乙加地盤己，再配開門。適合安頓、置產、低調做事。',
+  人遁: '天盤丁配休門，再遇到太陰。適合拜訪、談婚事、找人才。',
+  雲遁: '天盤乙配開門，落在西南。適合出遠門、進修、不想張揚的事。',
+  虎遁: '天盤乙配休門，落在東北。適合防守、安頓、談和。',
+  三奇入墓: '乙落西南、丙落西北、丁落東方時標示，好運被收起來，使不上力。丁的位置，多數書寫的是東北。',
+  門迫: '門的五行剋方位的五行。好門打折，壞門更壞。',
+  宮迫: '方位的五行剋門的五行，門的力量被壓住。',
+  六儀反吟: '上下兩個天干正好相沖。事情反覆，來得快去得也快。',
+  六儀擊刑: '天盤的天干落到和它相刑的方位。容易受傷、出意外或惹官司。',
+};
+// 天盤加地盤：兩個字、傳統名稱（沒有就寫 -）、說明
+const PAIR_TEXT = Object.fromEntries(`
+甲甲 雙木成林 上下都是主帥，站得穩但走不動，適合守成。
+甲乙 青龍和會 像藤蔓攀著大樹，互相依靠，適合合作、找人幫忙。
+甲丙 青龍返首 有人回頭拉你一把，求財、見貴人、辦大事都順。
+甲丁 青龍耀明 火光照亮前路，適合見主管、考試、求名。
+甲戊 禿山孤木 孤單沒有支援，事情得自己扛，先不要擴張。
+甲己 根制鬆土 甲己相合，像樹根抓住泥土，慢慢來可以紮穩。
+甲庚 值符飛宮 正面撞上剋星，好事打折、壞事加重，換個地方比較好。
+甲辛 青龍折足 走到一半受挫，提防破財和手腳受傷。
+甲壬 青龍入天牢 像被困住一樣使不上力，公事私事都先緩一緩。
+甲癸 青龍華蓋 有雨露滋養，暗中有人幫忙，低調行事更好。
+乙甲 錦上添花 靠著大樹往上長，借別人的力量成事。
+乙乙 日奇伏吟 原地打轉，求人辦事不順，安分守己就好。
+乙丙 奇儀順遂 書上多看作升遷，但感情容易聚少離多。
+乙丁 奇儀相佐 文書、考試、簽約都有利，大小事都可以進行。
+乙戊 利陰害陽 適合私下、低調的事，公開的大動作反而不利。
+乙己 日奇得使 柔軟的力量找到使力點，適合請託、談和，遇到開門最好。
+乙庚 日奇被刑 合作裡帶著拉扯，容易為錢或感情各有盤算。
+乙辛 青龍逃走 人或錢容易跑掉，提防破財和不告而別。
+乙壬 荷葉蓮花 水面托著花，人緣和外表都好，上下關係要拿捏。
+乙癸 綠野朝露 清晨的露水滋潤草地，適合進修、靜養、避開風頭。
+丙甲 飛鳥跌穴 鳥回到巢裡，不費力就有收穫，百事順手。
+丙乙 日月並行 公事私事都能推進，適合謀劃和合作。
+丙丙 月奇伏吟 火上加火，文件催得急，容易破財或掉東西。
+丙丁 月奇朱雀 貴人和文書都有好消息，一般人平安愉快。
+丙戊 月奇得使 火力用在對的地方，適合辦大事、求財、見主管。
+丙己 大地普照 陽光照在土地上，付出看得到成果，文件要多確認一次。
+丙庚 熒惑入白 火闖進金的地盤，提防失竊、破財、工作受挫。
+丙辛 日月相會 丙辛相合，商量的事容易談成。
+丙壬 江暉相映 陽光映著江面，名聲和人緣都好，主動出擊時留意是非。
+丙癸 黑雲遮日 好事被雲遮住，提防有人暗中扯後腿。
+丁甲 青龍轉光 有升遷、被提拔的機會，氣勢往上走。
+丁乙 燒田種作 先整地再播種，職位、婚姻、錢財都有喜訊。
+丁丙 星隨月轉 容易一下子衝太高，小事沉不住氣會變大事，見好就收。
+丁丁 兩火成炎 文書很快有消息，心裡想的事有著落。
+丁戊 有火有爐 火有爐子裝著，做事有依靠，適合求職、升遷。
+丁己 火入勾陳 容易因為私情或舊怨惹麻煩，別捲進別人的糾紛。
+丁庚 火煉真金 經過磨練能成器，文件可能卡關，要多跑一趟。
+丁辛 朱雀入獄 被困的事有機會鬆綁，在位子上的人反而要小心。
+丁壬 星奇得使 丁壬相合，有貴人照應，糾紛能得到公平處理。
+丁癸 朱雀投江 文件和消息石沉大海，口舌是非也多。
+戊甲 巨石壓木 被壓著抬不起頭，先別硬推。
+戊乙 青龍合靈 好壞看門：遇到好門順利，遇到壞門就收手。
+戊丙 日出東山 太陽剛升起，求財、求職漸漸有起色。
+戊丁 青龍耀明 適合見貴人、求名，姿態放低比較不會惹是非。
+戊戊 伏吟峻山 像山一樣不動，守成可以，推進困難。
+戊己 貴人入獄 能幫忙的人自身難保，公事私事都不太順。
+戊庚 助紂為虐 用錯力氣，好事變壞，求財難有利潤。
+戊辛 反吟洩氣 力氣一直漏掉，提防破財和扭傷。
+戊壬 山明水秀 山水相映，適合長期、穩定的安排，別急著做大。
+戊癸 岩石侵蝕 一點一點被磨掉，合作要留意暗中的耗損。
+己甲 永不發芽 付出多、回收少，時機還沒到。
+己乙 柔情蜜意 人際關係柔和，適合私下溝通、低調避開麻煩。
+己丙 火悖地戶 容易互相埋怨、冤冤相報，感情事要收斂。
+己丁 朱雀入墓 文件或官司起初受委屈，後面才說得清楚。
+己戊 犬遇青龍 遇到肯提拔的人，願望有機會達成。
+己己 地戶逢鬼 事情做不成，先不要開新計畫。
+己庚 顛倒刑格 先提告、先出手的一方吃虧，提防被暗算。
+己辛 遊魂入墓 心神不寧、容易犯小人，別只看外表。
+己壬 地網高張 感情糾紛或欺騙，陷進去就不容易出來。
+己癸 地刑玄武 健康和官司都要小心，提防被騙。
+庚甲 伏宮摧殘 主帥被壓制，重要的事不要在這裡談。
+庚乙 太白逢星 退一步平安，硬要往前就不利。
+庚丙 太白入熒 主動的一方有利，守著的一方容易失竊、破財。
+庚丁 亭亭之格 強硬的氣勢被火壓下來，小事可以辦，感情上的事要光明正大。
+庚戊 太白伏宮 重要的事不宜談，求財也難，換個方位比較好。
+庚己 官符刑格 容易惹上官司或受罰，簽約、開車都要守規矩。
+庚庚 太白同宮 硬碰硬，兄弟、同事之間容易衝突。
+庚辛 白虎干格 不適合出遠門，留意交通安全。
+庚壬 小格 路上容易耽誤，聯絡不上人。
+庚癸 大格 阻力很大，求的事難成，行車要特別小心。
+辛甲 月下松影 才華沒人看見，先守住本分，不要衝動。
+辛乙 白虎猖狂 關係容易破裂，出遠門不順，感情尤其要小心。
+辛丙 干合悖師 丙辛相合，事情談得成，但別為了錢鬧上法院。
+辛丁 獄神得奇 困住的事有機會鬆綁，但過程耗時耗力。
+辛戊 反吟被傷 退一步還能守住，衝動就容易破財、惹官司。
+辛己 入獄自刑 被下屬或熟人拖累，有苦說不清。
+辛庚 白虎出力 刀刃相向，退讓可以平安，硬拚會受傷。
+辛辛 伏吟相剋 公事做不成，還可能自己惹來麻煩。
+辛壬 凶蛇入獄 兩人搶同一件事，先動手的理虧。
+辛癸 天牢華蓋 看不清狀況，容易自己走進死路。
+壬甲 水多木漂 水太大把樹沖走，根基不穩，先求安定。
+壬乙 逐水桃花 花隨水漂走，感情和計畫都不太安定。
+壬丙 水蛇入火 水火相沖，官司、處罰一件接一件。
+壬丁 干合蛇刑 丁壬相合，貴人來去匆匆，文件上別留下牽扯。
+壬戊 小蛇化龍 有晉升、轉變的機會，適合求發展。
+壬己 反吟蛇刑 官司難贏，順著做還好，硬來會出事。
+壬庚 太白擒蛇 糾紛會被攤開來審，是非對錯很快分明。
+壬辛 淘洗珠玉 越洗越亮，適合整理、改進，太好聽的承諾先打折。
+壬壬 蛇入地羅 外面被纏住、家裡也亂，先理清一件再做下一件。
+壬癸 - 家裡的私事容易傳出去，注意隱私和分寸。
+癸甲 楊柳甘露 久旱逢雨，有人伸手幫忙，適合求財、談婚事。
+癸乙 梨花春雨 好看但短暫，安分過日子就好。
+癸丙 華蓋悖師 上下都不太順心，好事多磨。
+癸丁 騰蛇夭矯 文件和官司纏身，躲也躲不掉，小心火燭。
+癸戊 天乙會合 戊癸相合，有人居中促成，適合求財、談合作和婚事。
+癸己 華蓋地戶 消息不通，適合避風頭，不適合推進。
+癸庚 太白入網 用強硬手段去爭，最後吃虧的是自己。
+癸辛 網蓋天牢 官司難翻身，健康的事及早處理。
+癸壬 復見騰蛇 同樣的問題會再來一次，感情和合約要多想。
+癸癸 天網四張 處處受限、同伴走散，不適合出遠門。
+`.trim().split('\n').map(line => { const [key, name, text] = line.split(' '); return [key, { name: name === '-' ? '' : name, text }]; }));
+
+
+/* ═════════ 畫面 ═════════ */
+const HOUR_TIME = ['23:00~01:00', '01:00~03:00', '03:00~05:00', '05:00~07:00', '07:00~09:00', '09:00~11:00', '11:00~13:00', '13:00~15:00', '15:00~17:00', '17:00~19:00', '19:00~21:00', '21:00~23:00'];
+const FIRST = 1901, LAST = 2099;
+const $ = id => document.getElementById(id);
+const el = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...kids); return e; };
+
+// 可以點的字：點了、滑鼠移上去、用鍵盤選到，都會跳出說明
+let tips = [];
+function term(cls, tip, ...kids) {
+  const b = el('button', 'term ' + cls, ...kids);
+  b.type = 'button';
+  b.dataset.tip = tips.push(tip) - 1;
+  return b;
+}
+
+function draw() {
+  const [y, m, d, h] = ['y', 'm', 'd', 'h'].map(id => +$(id).value);
+  const c = chart(y, m, d, h);
+  hideTip();
+  tips = [];
+
+  $('gz').textContent = c.pillars.join(' ');
+  const L = c.lunar, two = v => String(v).padStart(2, '0');
+  const ju = (c.yang ? '陽' : '陰') + '一二三四五六七八九'[c.ju - 1] + '局';
+  $('facts').replaceChildren(
+    el('span', '', '農曆 ' + L.year + '年' + (L.leap ? '閏' : '') + two(L.month) + '月' + two(L.day) + '日'),
+    term('', { title: ju, text: '大約冬至到夏至用陽遁，夏至到冬至用陰遁。局數決定天干從哪一宮開始排。' }, ju),
+    term('', { title: '時孤', text: '這個時辰氣最空的方位。傳統講「背孤擊虛」：談判或比賽時背對它、面向對面，比較有利。' }, '時孤 ' + c.lonely.join('、')),
+    ...(c.whole.length ? [el('span', '', '時盤格局 ', ...c.whole.flatMap((name, i) => [i ? '、' : '', term('b', { title: name, text: WHOLE_TEXT[name] }, name)]))] : []));
+
+  $('board').replaceChildren(...BOARD.map(p => p === 5 ? middleCell(c.middle) : cell(c.cells.find(x => x.p === p))));
+
+  const notes = c.whole.length
+    ? [...c.whole.map(name => name + '：' + WHOLE_TEXT[name]), '這個時辰有不利的格局，能換時辰就換。一定要辦，挑指數高的方位。']
+    : ['要出門辦事，先挑吉門方位，指數越高越好。'];
+  $('analysis').replaceChildren(
+    el('ul', 'notes', ...notes.map(t => el('li', '', t))),
+    ranking('吉門方位', 'good', c.cells.filter(x => GOOD_GATES.includes(x.gate))),
+    ranking('凶門方位', '', c.cells.filter(x => !GOOD_GATES.includes(x.gate))));
+
+  $('prev').disabled = y === FIRST && m === 1 && d === 1 && h === 0;
+  $('next').disabled = y === LAST && m === 12 && d === 31 && h === 11;
+}
+
+function cell(x) {
+  const pair = PAIR_TEXT[x.pair];
+  const why = x.dulled ? '整張盤伏吟，原本的吉也改標凶。' : x.ruler && x.ruler !== pair.name ? '這一格的吉凶，跟著格局「' + x.ruler + '」走。' : '';
+  const flyName = FLY_NAME[x.fly - 1];
+  return el('div', x.best ? 'cell best' : 'cell',
+    el('div', 'head',
+      term('pair ' + x.pairColor, { title: x.pair + (pair.name ? '　' + pair.name : ''), text: '天盤' + x.pair[0] + '加地盤' + x.pair[1] + '。' + pair.text, note: why }, x.pair, el('small', '', x.pairLuck)),
+      el('span', 'dir', el('span', '', x.trigram + ' '), x.dir)),
+    el('div', 'gate', term(x.gateColor, { title: x.gate + '門', text: GATE_TEXT[x.gate] }, x.gate + '門 ' + x.gateLuck)),
+    el('div', 'rest', term(x.starColor, { title: '天' + x.star, text: STAR_TEXT[x.star], note: '（' + x.starState + '）：這個月' + STATE_TEXT[x.starState] + '。' }, '天' + x.star + '(' + x.starState + ') ' + x.starLuck)),
+    el('div', 'rest', term(x.godColor, { title: x.god, text: GOD_TEXT[x.god] }, x.god + ' ' + x.godLuck)),
+    el('div', 'rest', term(x.flyColor, { title: flyName, text: FLY_TEXT[x.fly - 1], note: x.arrow ? '暗箭煞：五黃正對面的方位，容易吃悶虧。' : '' }, flyName + (x.fly === 5 ? '煞' : '') + (x.arrow ? '(暗箭煞)' : ''))),
+    ...(x.patterns.length ? [el('div', 'rest extra', ...x.patterns.map(q => term(q.luck === '吉' ? 'r' : 'b', { title: q.name, text: PATTERN_TEXT[q.name] }, q.name + ' ' + q.luck)))] : []));
+}
+
+function middleCell(x) {
+  return el('div', 'cell mid', el('b', '', x.stem),
+    el('div', 'rest', term('k', { title: FLY_NAME[x.fly - 1], text: FLY_TEXT[x.fly - 1] }, FLY_NAME[x.fly - 1])));
+}
+
+function ranking(title, cls, list) {
+  const row = x => el('tr', '', el('td', '', x.dir), el('td', 'score', String(x.score), ...(x.best ? [el('i', '', ' ✓')] : [])), el('td', '', x.gate + '門'), el('td', '', GATE_TEXT[x.gate]));
+  return el('table', '', el('caption', cls, title),
+    el('thead', '', el('tr', '', ...['方位', '指數', '門', '說明'].map(t => el('th', '', t)))), el('tbody', '', ...list.map(row)));
+}
+
+// ── 說明小框 ──
+let pinned = null;
+function showTip(b) {
+  const tip = tips[b.dataset.tip], box = $('tip');
+  hideTip();
+  box.replaceChildren(el('b', '', tip.title), tip.text, ...(tip.note ? [el('small', '', tip.note)] : []));
+  box.hidden = false;
+  b.classList.add('on');
+  b.setAttribute('aria-describedby', 'tip');
+  const r = b.getBoundingClientRect(), w = box.offsetWidth, t = box.offsetHeight;
+  const below = r.bottom + 6 + t <= innerHeight || r.top - 6 - t < 0;
+  box.style.left = scrollX + Math.max(8, Math.min(r.left, document.documentElement.clientWidth - w - 8)) + 'px';
+  box.style.top = scrollY + (below ? r.bottom + 6 : r.top - 6 - t) + 'px';
+}
+function hideTip() {
+  pinned = null;
+  $('tip').hidden = true;
+  document.querySelectorAll('.term.on').forEach(b => { b.classList.remove('on'); b.removeAttribute('aria-describedby'); });
+}
+const termOf = e => e.target.closest && e.target.closest('.term');
+document.addEventListener('click', e => {
+  const b = termOf(e), again = b && b === pinned;
+  if (b && !again) { showTip(b); pinned = b; }
+  else if (again || !e.target.closest('#tip')) hideTip();
+});
+document.addEventListener('pointerover', e => { const b = termOf(e); if (b && e.pointerType === 'mouse' && !pinned) showTip(b); });
+document.addEventListener('pointerout', e => { if (termOf(e) && e.pointerType === 'mouse' && !pinned) hideTip(); });
+document.addEventListener('focusin', e => { const b = termOf(e); if (b && b.matches(':focus-visible') && b !== pinned) showTip(b); });
+document.addEventListener('focusout', e => { if (termOf(e) && !pinned) hideTip(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') hideTip(); });
+
+// ── 日期和時辰 ──
+const fill = (id, list) => { const old = $(id).value; $(id).replaceChildren(...list.map(([v, t]) => new Option(t, v))); if (old) $(id).value = Math.min(old, list[list.length - 1][0]); };
+const range = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => [a + i, a + i]);
+const fillDays = () => fill('d', range(1, new Date(Date.UTC(+$('y').value, +$('m').value, 0)).getUTCDate()));
+function go(y, m, d, h) { $('y').value = y; $('m').value = m; fillDays(); $('d').value = d; $('h').value = h; draw(); }
+function step(by) {
+  const t = new Date(Date.UTC(+$('y').value, $('m').value - 1, +$('d').value, $('h').value * 2 + by * 2));
+  go(t.getUTCFullYear(), t.getUTCMonth() + 1, t.getUTCDate(), t.getUTCHours() / 2);
+}
+fill('y', range(FIRST, LAST));
+fill('m', range(1, 12));
+fill('h', [...BRANCH].map((b, i) => [i, b + ' ' + HOUR_TIME[i]]));
+$('pick').addEventListener('change', () => { fillDays(); draw(); });
+$('pick').addEventListener('submit', e => e.preventDefault());
+$('prev').addEventListener('click', () => step(-1));
+$('next').addEventListener('click', () => step(1));
+
+// ── 深淺色 ──
+function setTheme(light) {
+  document.documentElement.dataset.theme = light ? 'light' : 'dark';
+  $('theme').textContent = light ? '🌙 深色' : '☀️ 淺色';
+}
+$('theme').addEventListener('click', () => {
+  const light = document.documentElement.dataset.theme !== 'light';
+  setTheme(light);
+  try { localStorage.setItem('qpan-theme', light ? 'light' : 'dark'); } catch (err) { /* 無痕模式存不了就算了 */ }
+});
+try { setTheme(localStorage.getItem('qpan-theme') === 'light'); } catch (err) { setTheme(false); }
+
+// 打開時顯示今天、現在的時辰。晚上 11 點後選子時，日期不跳
+const now = new Date();
+go(Math.min(LAST, Math.max(FIRST, now.getFullYear())), now.getMonth() + 1, now.getDate(), Math.floor((now.getHours() + 1) / 2) % 12);
+</script>
+</body>
+</html>
